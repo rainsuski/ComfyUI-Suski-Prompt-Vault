@@ -59,6 +59,18 @@ class PromptVaultSelector:
     FUNCTION = "generate_prompt"
     CATEGORY = "Prompt / Conditioning"
 
+    @staticmethod
+    def _is_node_link(val: Any) -> bool:
+        """判断值是否为 ComfyUI 节点连线指针 [node_id, slot_index]。"""
+        if not (isinstance(val, (list, tuple)) and len(val) == 2):
+            return False
+        node_id, slot = val
+        if not isinstance(node_id, (str, int)) or isinstance(node_id, bool):
+            return False
+        if isinstance(slot, bool):
+            return False
+        return isinstance(slot, int) or (isinstance(slot, str) and slot.isdigit())
+
     @classmethod
     def parse_tiles(
         cls, selected_tiles_data: Union[str, List[Dict[str, Any]]]
@@ -112,7 +124,11 @@ class PromptVaultSelector:
         segments: List[Tuple[str, str]] = []
 
         # 1. 前置提示词（按 Tag 类型衔接）
-        if prepend_prompt and str(prepend_prompt).strip():
+        if (
+            prepend_prompt
+            and not cls._is_node_link(prepend_prompt)
+            and str(prepend_prompt).strip()
+        ):
             cleaned_prepend = cls._clean_boundary_prompt(str(prepend_prompt))
             if cleaned_prepend:
                 segments.append(("tag", cleaned_prepend))
@@ -155,7 +171,11 @@ class PromptVaultSelector:
             segments.append(("tag", formatted_segment))
 
         # 3. 后置提示词（按 Tag 类型衔接）
-        if append_prompt and str(append_prompt).strip():
+        if (
+            append_prompt
+            and not cls._is_node_link(append_prompt)
+            and str(append_prompt).strip()
+        ):
             cleaned_append = cls._clean_boundary_prompt(str(append_prompt))
             if cleaned_append:
                 segments.append(("tag", cleaned_append))
@@ -184,13 +204,16 @@ class PromptVaultSelector:
 
         由节点自主向探针上报生成的文本及结构化磁贴元数据。
         """
+        raw_prepend = inputs.get("prepend_prompt", "")
+        raw_append = inputs.get("append_prompt", "")
+
         final_prompt = (
             runtime_output
             if (runtime_output is not None and str(runtime_output).strip())
             else cls.build_prompt(
                 selected_tiles_data=inputs.get("selected_tiles_data", "[]"),
-                prepend_prompt=inputs.get("prepend_prompt", ""),
-                append_prompt=inputs.get("append_prompt", ""),
+                prepend_prompt="" if cls._is_node_link(raw_prepend) else raw_prepend,
+                append_prompt="" if cls._is_node_link(raw_append) else raw_append,
             )
         )
 
